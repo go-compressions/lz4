@@ -8,7 +8,7 @@ go 1.27.1
 
 require (
 	github.com/go-compressions/lz4 v0.7.0
-	github.com/pierrec/lz4/v4 v4.1.34
+	github.com/pierrec/lz4/v4 v4.1.35
 )
 
 require (
