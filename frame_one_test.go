@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"encoding/binary"
 	"errors"
+	"fmt"
 	"testing"
 )
 
@@ -57,10 +58,26 @@ func TestDecompressOneFrame(t *testing.T) {
 func TestDecompressOneFrameRefuses(t *testing.T) {
 	good := CompressFrameOptions([]byte("hello hello hello hello"), FrameOptions{ContentChecksum: true, BlockChecksum: true})
 	skip := []byte{0x50, 0x2A, 0x4D, 0x18, 0, 0, 0, 0}
-	for n := range good {
-		if out, rest, err := DecompressOneFrame(good[:n], 1<<20); out != nil || rest != nil || !errors.Is(err, ErrFrame) {
-			t.Errorf("cut to %d of %d bytes: out %q rest % x err %v", n, len(good), out, rest, err)
+	// A short input is refused by an error, never by a slice out of range.
+	refuses := func(name string, in []byte) {
+		defer func() {
+			if p := recover(); p != nil {
+				t.Errorf("%s: panicked: %v", name, p)
+			}
+		}()
+		if out, rest, err := DecompressOneFrame(in, 1<<20); out != nil || rest != nil || !errors.Is(err, ErrFrame) {
+			t.Errorf("%s: out %q rest % x err %v", name, out, rest, err)
 		}
+	}
+	for n := range good {
+		refuses(fmt.Sprintf("cut to %d of %d bytes", n, len(good)), good[:n:n])
+	}
+	// Everything after the magic is a frame that decodes, so only the magic can
+	// be what is refused.
+	for bit := range 32 {
+		in := bytes.Clone(good)
+		in[bit/8] ^= 1 << (bit % 8)
+		refuses(fmt.Sprintf("bit %d of the magic flipped", bit), in)
 	}
 	for _, c := range []struct {
 		name string
