@@ -140,6 +140,26 @@ func DecompressFrameLimit(src []byte, maxOut int) ([]byte, error) {
 	return out, nil
 }
 
+// DecompressOneFrame decodes the one standard LZ4 frame src starts with and
+// returns its content, at most maxOut bytes, with the bytes that follow the
+// frame (a tail of src, not a copy; empty when the frame ends the input). They
+// are neither read nor counted against maxOut: it is for the caller to refuse
+// them, or to go on from there. A reader that takes a single frame, as U-Boot's
+// ulz4fn does, sees out and nothing of rest, where [DecompressFrameLimit] would
+// have appended a second frame's content.
+//
+// Anything else in front, a skippable frame included, is [ErrFrame]. The bounds
+// and the checks on the frame are those of [DecompressFrameLimit].
+func DecompressOneFrame(src []byte, maxOut int) (out, rest []byte, err error) {
+	if len(src) < 4 {
+		return nil, nil, fmt.Errorf("%w: truncated magic", ErrFrame)
+	}
+	if magic := binary.LittleEndian.Uint32(src); magic != frameMagic {
+		return nil, nil, fmt.Errorf("%w: bad magic %#08x", ErrFrame, magic)
+	}
+	return decodeFrame(nil, src[4:], max(0, min(maxOut, maxInt/2)))
+}
+
 const maxInt = int(^uint(0) >> 1)
 
 // decodeFrame decodes one frame whose magic was consumed, appending to out
