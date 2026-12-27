@@ -114,7 +114,18 @@ f := lz4.CompressFrame(data)                                          // determi
 f = lz4.CompressFrameOptions(data, lz4.FrameOptions{ContentChecksum: true})
 out, err := lz4.DecompressFrame(f)                                    // <= 1 GiB
 out, err = lz4.DecompressFrameLimit(f, 64<<20)                        // ErrTooLarge past 64 MiB
+out, rest, err := lz4.DecompressOneFrame(f, 64<<20)                   // the first frame, and what follows it
 ```
+
+`DecompressFrame` and `DecompressFrameLimit` append the content of every
+concatenated frame. `DecompressOneFrame` stops after the first one and hands back
+the bytes that follow, undecoded: use it where a single frame is expected, and
+refuse a non-empty `rest`. A skippable frame in front is `ErrFrame` there.
+
+An empty `rest` does not prove that every reader sees the same content. U-Boot's
+`ulz4fn` ends at the first block of size zero even when it is marked stored
+(block header `0x80000000`); the format reads that as an empty block and goes on,
+and so does this package. `CompressFrame` never writes one.
 
 `CompressFrame` writes FLG `0x68` (version 01, **independent** blocks, no block
 checksum, content size present, no content checksum) and BD `0x70` (4 MiB
@@ -158,7 +169,7 @@ Every size taken from the input is bounded **before** anything is allocated from
   (`TestFrameBombAllocatesNothing`, and `TestFrameBombUnderMemoryLimit` under a
   64 MiB `GOMEMLIMIT` in CI).
 - Fuzzed: `FuzzDecompressBlock`, `FuzzDecompressApple`, `FuzzDecompressFrame`,
-  `FuzzFrameRoundTrip`, `FuzzRoundTrip`.
+  `FuzzDecompressOneFrame`, `FuzzFrameRoundTrip`, `FuzzRoundTrip`.
 
 ## Why LZ4 is the ideal matchlen consumer
 
