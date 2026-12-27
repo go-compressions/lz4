@@ -119,9 +119,13 @@ out, rest, err := lz4.DecompressOneFrame(f, 64<<20)                   // the fir
 
 `DecompressFrame` and `DecompressFrameLimit` append the content of every
 concatenated frame. `DecompressOneFrame` stops after the first one and hands back
-the bytes that follow, undecoded: use it where the format holds a single frame
-(U-Boot loads the first and ignores the rest), and refuse a non-empty `rest`. A
-skippable frame in front is `ErrFrame` there.
+the bytes that follow, undecoded: use it where a single frame is expected, and
+refuse a non-empty `rest`. A skippable frame in front is `ErrFrame` there.
+
+An empty `rest` does not prove that every reader sees the same content. U-Boot's
+`ulz4fn` ends at the first block of size zero even when it is marked stored
+(block header `0x80000000`); the format reads that as an empty block and goes on,
+and so does this package. `CompressFrame` never writes one.
 
 `CompressFrame` writes FLG `0x68` (version 01, **independent** blocks, no block
 checksum, content size present, no content checksum) and BD `0x70` (4 MiB

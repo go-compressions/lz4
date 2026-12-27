@@ -144,12 +144,17 @@ func DecompressFrameLimit(src []byte, maxOut int) ([]byte, error) {
 // returns its content, at most maxOut bytes, with the bytes that follow the
 // frame (a tail of src, not a copy; empty when the frame ends the input). They
 // are neither read nor counted against maxOut: it is for the caller to refuse
-// them, or to go on from there. A reader that takes a single frame, as U-Boot's
-// ulz4fn does, sees out and nothing of rest, where [DecompressFrameLimit] would
-// have appended a second frame's content.
+// them, or to go on from there. [DecompressFrameLimit] would have appended a
+// second frame's content.
+//
+// The frame is the one the format describes, which is not always what a given
+// reader makes of the same bytes. U-Boot's ulz4fn also ends at a stored block of
+// zero bytes (block header 0x80000000), which the format, and this package, read
+// as an empty block with more to follow. [CompressFrame] never writes one.
 //
 // Anything else in front, a skippable frame included, is [ErrFrame]. The bounds
-// and the checks on the frame are those of [DecompressFrameLimit].
+// and the checks on the frame are those of [DecompressFrameLimit]. A compressed
+// block that does not decode is an error too, but not [ErrFrame].
 func DecompressOneFrame(src []byte, maxOut int) (out, rest []byte, err error) {
 	if len(src) < 4 {
 		return nil, nil, fmt.Errorf("%w: truncated magic", ErrFrame)
@@ -211,7 +216,8 @@ func decodeFrame(out, src []byte, maxOut int) ([]byte, []byte, error) {
 			return nil, nil, ErrTooLarge
 		}
 		// Reserve only what the input could earn: a forged size on a tiny
-		// frame must not allocate.
+		// frame must not allocate. The input is all of src, so bytes after the
+		// frame raise this; room still bounds it.
 		want := min(int(declared), room)
 		if len(src) <= maxInt/maxExpansion {
 			want = min(want, maxExpansion*len(src))

@@ -58,6 +58,9 @@ func TestDecompressOneFrame(t *testing.T) {
 func TestDecompressOneFrameRefuses(t *testing.T) {
 	good := CompressFrameOptions([]byte("hello hello hello hello"), FrameOptions{ContentChecksum: true, BlockChecksum: true})
 	skip := []byte{0x50, 0x2A, 0x4D, 0x18, 0, 0, 0, 0}
+	// One compressed block and no declared size, so that the ceiling reaches the
+	// block decoder: below -decodeSlack it would size a buffer negatively.
+	unsized := mkFrame(0x60, 0x40, nil, [][]byte{blk([]byte{0x30, 'x', 'y', 'z'}, false)}, endMark)
 	// A short input is refused by an error, never by a slice out of range.
 	refuses := func(name string, in []byte) {
 		defer func() {
@@ -91,15 +94,29 @@ func TestDecompressOneFrameRefuses(t *testing.T) {
 		{"a skippable frame alone", skip, 1 << 20, ErrFrame},
 		{"a skippable frame first", append(bytes.Clone(skip), good...), 1 << 20, ErrFrame},
 		{"a negative ceiling", good, -5, ErrTooLarge},
+		{"a ceiling past the slack below zero", unsized, -decodeSlack - 1, ErrTooLarge},
+		{"the lowest ceiling", unsized, -maxInt - 1, ErrTooLarge},
 		{"a declared size past the ceiling", mkFrame(0x68, 0x70, sz(1<<40), nil, endMark), 1 << 20, ErrTooLarge},
 	} {
 		if out, rest, err := DecompressOneFrame(c.in, c.max); out != nil || rest != nil || !errors.Is(err, c.want) {
 			t.Errorf("%s: out %q rest % x err %v, want %v", c.name, out, rest, err, c.want)
 		}
 	}
-	// The largest int as a ceiling must not wrap where a block adds to it.
+	// The largest int is a ceiling like another.
 	if out, rest, err := DecompressOneFrame(good, maxInt); err != nil || len(rest) != 0 || string(out) != "hello hello hello hello" {
 		t.Errorf("no ceiling: out %q rest % x err %v", out, rest, err)
+	}
+}
+
+// Only the header 0x00000000 ends a frame. 0x80000000 is a stored block of no
+// bytes, and the blocks after it count, although U-Boot's ulz4fn stops there.
+func TestDecompressOneFrameReadsPastAnEmptyStoredBlock(t *testing.T) {
+	in := mkFrame(0x60, 0x40, nil, [][]byte{
+		blk([]byte("before"), true), blk(nil, true), blk([]byte(" after"), true),
+	}, endMark)
+	out, rest, err := DecompressOneFrame(in, 1<<20)
+	if err != nil || string(out) != "before after" || len(rest) != 0 {
+		t.Errorf("out %q rest % x err %v", out, rest, err)
 	}
 }
 
