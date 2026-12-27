@@ -69,6 +69,7 @@ func TestDecompressOneFrameRefuses(t *testing.T) {
 			t.Errorf("%s: out %q rest % x err %v", name, out, rest, err)
 		}
 	}
+	refuses("nil", nil)
 	for n := range good {
 		refuses(fmt.Sprintf("cut to %d of %d bytes", n, len(good)), good[:n:n])
 	}
@@ -85,7 +86,6 @@ func TestDecompressOneFrameRefuses(t *testing.T) {
 		max  int
 		want error
 	}{
-		{"nil", nil, 1 << 20, ErrFrame},
 		{"another magic", []byte("bv41\x00\x00\x00\x00"), 1 << 20, ErrFrame},
 		{"the legacy magic", []byte{0x02, 0x21, 0x4C, 0x18, 0, 0, 0, 0}, 1 << 20, ErrFrame},
 		{"a skippable frame alone", skip, 1 << 20, ErrFrame},
